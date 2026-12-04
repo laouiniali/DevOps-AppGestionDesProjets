@@ -1,0 +1,38 @@
+// Atelier 5 - Pipeline-SonarQube : GIT -> Build -> Tests -> SonarQube -> Quality Gate -> Package
+// Prerequis Jenkins : plugin "SonarQube Scanner", serveur nomme "SonarQube" (Administrer > System)
+// avec le jeton enregistre comme credential "Secret text". Le jeton n'est jamais ecrit dans le depot.
+pipeline {
+    agent any
+    options { skipDefaultCheckout(true); timestamps() }
+    stages {
+        stage('GIT') {
+            steps {
+                deleteDir()
+                git branch: 'main', url: 'https://github.com/laouiniali/DevOps-AppGestionDesProjets.git'
+            }
+        }
+        stage('Build') {
+            steps { dir('backend') { sh 'chmod +x mvnw && ./mvnw -B clean compile' } }
+        }
+        stage('Tests') {
+            steps { dir('backend') { sh './mvnw -B test' } }   // JUnit + Mockito, base H2, rapport JaCoCo
+            post { always { junit allowEmptyResults: true, testResults: 'backend/target/surefire-reports/*.xml' } }
+        }
+        stage('SonarQube') {
+            steps {
+                dir('backend') {
+                    withSonarQubeEnv('SonarQube') {
+                        sh './mvnw -B sonar:sonar -Dsonar.projectKey=gestion-projets-backend -Dsonar.projectName=gestion-projets-backend'
+                    }
+                }
+            }
+        }
+        stage('Quality Gate') {
+            steps { timeout(time: 10, unit: 'MINUTES') { waitForQualityGate abortPipeline: true } }
+        }
+        stage('Package') {
+            steps { dir('backend') { sh './mvnw -B package -DskipTests' } }
+            post { success { archiveArtifacts artifacts: 'backend/target/*.jar', fingerprint: true } }
+        }
+    }
+}
