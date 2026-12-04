@@ -227,3 +227,20 @@ pipeline {
 ## 👤 Auteur
 
 **ESPRIT — UP ASI**  
+---
+
+## Pipeline CD (Atelier 3 : automatisation du processus CD avec Jenkinsfile)
+
+Le fichier `backend/Jenkinsfile` automatise la livraison du backend Spring Boot conteneurise :
+
+| Etape | Role | Commandes principales |
+|---|---|---|
+| Checkout | Recuperer le code depuis Git | `checkout scm` |
+| Build & Test Maven | Compiler et produire le jar | `./mvnw -B clean package -DskipTests` |
+| Docker Build | Construire l'image a partir de `backend/Dockerfile` | `docker build -t backend-app:latest .` |
+| Docker Push | Publier l'image dans le registre prive (Credentials Jenkins `registry-credentials`) | `docker login`, `docker tag`, `docker push localhost:5000/backend-app:latest` |
+| Deploiement MySQL | Lancer le conteneur `mysql` | `docker run -d --name mysql ... mysql:8.0` |
+| Deploiement backend-app | Remplacer l'ancien conteneur par la nouvelle image | `docker stop`, `docker rm`, `docker pull`, `docker run -d --name backend-app ...` |
+| Verification | Controler les conteneurs et le demarrage | `docker ps`, `docker logs backend-app` |
+
+Le backend deploye repond sur `http://localhost:8089` (le port 8080 est utilise par Jenkins).
