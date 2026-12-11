@@ -36,74 +36,27 @@ pipeline {
             }
         }
 
-        stage('Docker Build') {
+        stage('Deploy with Docker Compose') {
             steps {
                 dir('backend') {
-                    sh 'docker build -t $IMAGE .'
+                    sh 'docker compose up -d --build'
                 }
             }
         }
 
-        stage('Docker Push') {
+        stage('Verify deployment') {
             steps {
-                withCredentials([usernamePassword(credentialsId: 'registry-credentials',
-                        usernameVariable: 'REG_USER', passwordVariable: 'REG_PASS')]) {
-                    sh 'echo "$REG_PASS" | docker login $REGISTRY -u "$REG_USER" --password-stdin'
-                    sh 'docker tag $IMAGE $REMOTE_IMAGE'
-                    sh 'docker push $REMOTE_IMAGE'
+                dir('backend') {
+                    sh 'docker compose ps'
+                    sh 'docker compose logs --no-color --tail=80 mysql backend'
                 }
-            }
-        }
-
-        stage('Deploiement MySQL') {
-            steps {
-                sh 'docker network create $NETWORK || true'
-                sh '''
-                    if [ -z "$(docker ps -q -f name=^mysql$)" ]; then
-                        docker rm -f mysql || true
-                        docker run -d --name mysql --network $NETWORK \
-                            -e MYSQL_ROOT_PASSWORD=root -e MYSQL_DATABASE=test_db \
-                            -v mysql-data:/var/lib/mysql mysql:8.0
-                    fi
-                '''
-                sh '''
-                    for i in $(seq 1 40); do
-                        docker exec mysql mysqladmin ping -uroot -proot --silent && break
-                        sleep 3
-                    done
-                '''
-            }
-        }
-
-        stage('Deploiement backend-app') {
-            steps {
-                sh 'docker stop backend-app || true'
-                sh 'docker rm backend-app || true'
-                sh 'docker pull $REMOTE_IMAGE'
-                sh '''
-                    docker run -d --name backend-app --network $NETWORK -p 8089:8080 \
-                        -e SPRING_DATASOURCE_URL="jdbc:mysql://mysql:3306/test_db?createDatabaseIfNotExist=true" \
-                        -e SPRING_DATASOURCE_USERNAME=root -e SPRING_DATASOURCE_PASSWORD=root \
-                        $REMOTE_IMAGE
-                '''
-            }
-        }
-
-        stage('Verification') {
-            steps {
-                sh 'sleep 40'
-                sh 'docker ps'
-                sh 'docker logs backend-app'
             }
         }
     }
 
     post {
-        always {
-            sh 'docker logout $REGISTRY || true'
-        }
         success {
-            echo 'Pipeline CD termine : Git -> Maven -> Docker Build -> Docker Push -> MySQL -> backend-app -> SUCCESS'
+            echo 'Pipeline termine : Git -> Maven -> Docker Compose -> Verification -> SUCCESS'
         }
         failure {
             echo 'Pipeline en echec. Voir la sortie console des etapes dans Jenkins.'
