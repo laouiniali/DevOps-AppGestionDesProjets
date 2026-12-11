@@ -39,7 +39,8 @@ pipeline {
         stage('Deploy with Docker Compose') {
             steps {
                 dir('backend') {
-                    sh 'docker compose up -d --build'
+                    sh 'docker compose build backend'
+                    sh 'docker compose up -d'
                 }
             }
         }
